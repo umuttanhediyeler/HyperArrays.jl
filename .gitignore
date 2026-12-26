@@ -1,0 +1,12 @@
+Manifest.toml
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+.DS_Store
+build/
+dist/
+*.dylib
+*.so
+*.dll
+__pycache__/
+*.pyc
