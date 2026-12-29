@@ -1,5 +1,9 @@
 # HyperArrays.jl
 
+[![CI](https://github.com/umuttanhediyeler/HyperArrays.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/umuttanhediyeler/HyperArrays.jl/actions/workflows/CI.yml)
+[![Release](https://img.shields.io/github/v/release/umuttanhediyeler/HyperArrays.jl)](https://github.com/umuttanhediyeler/HyperArrays.jl/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Zero-dependency, flat-arena hierarchical matrix and tensor compression engine in pure Julia.**
 
 `HyperArrays.jl` represents massive structured matrices, integral operators, high-frequency oscillatory kernels, and high-dimensional tensors inside a single contiguous, pointer-free `Vector{T}` arena—while exposing standard `AbstractArray` semantics, certified linear solvers, compressed-space automatic differentiation, and a C/Python ABI.
@@ -42,6 +46,22 @@ Measured on Apple Silicon (`aarch64`, 8 threads, Julia 1.13, `Float64` / `Comple
 | **Inverse Design Adjoint (`32,768²`, `grad_solve`)** | `8.00 GiB` | `~72 MiB` | **>110×** | Fwd + Adj + Param Grad **`0.12 s`** | `res = 3.94e-07` (`PASS`) |
 | **1D QTT (`2^30 = 1.07B` elements)** | `8.00 GiB` | `5.64 KiB` | **1.49 × 10⁶×** | `dot()` **`5.7 µs`** · `norm()` **`5.7 µs`** | Point err `2.64e-11` |
 | **8D Tensor (`16^8 = 4.29B` elements, TT-Cross)** | `32.00 GiB` | `28.44 KiB` | **1.18 × 10⁶×** | Build `0.42 s` | Point err `8.23e-08` |
+
+---
+
+## Installation
+
+```julia
+using Pkg
+Pkg.add("HyperArrays")
+```
+
+Or directly from GitHub:
+
+```julia
+using Pkg
+Pkg.add(url="https://github.com/umuttanhediyeler/HyperArrays.jl")
+```
 
 ---
 
