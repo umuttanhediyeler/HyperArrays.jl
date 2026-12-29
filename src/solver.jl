@@ -113,7 +113,7 @@ function _gmres(A, b::AbstractVector{T}, P=nothing; tol::Float64=1e-7, maxiter::
     n = length(b)
     x = zeros(T, n)
     b_norm = Float64(norm(b))
-    b_norm == 0.0 && return x, 0.0, 0
+    b_norm == 0.0 && return x, 0.0, 0, 1.0
 
     r = Vector{T}(undef, n)
     w = Vector{T}(undef, n)
@@ -128,13 +128,14 @@ function _gmres(A, b::AbstractVector{T}, P=nothing; tol::Float64=1e-7, maxiter::
 
     total_iters = 0
     rel_res = 1.0
+    cond_est = 1.0
 
     while total_iters < maxiter
         mul!(w, A, x)
         @. r = b - w
         beta = Float64(norm(r))
         rel_res = beta / b_norm
-        rel_res <= tol && return x, rel_res, total_iters
+        rel_res <= tol && return x, rel_res, total_iters, cond_est
 
         @. V[:, 1] = r / beta
         fill!(g, zero(T))
@@ -202,7 +203,13 @@ function _gmres(A, b::AbstractVector{T}, P=nothing; tol::Float64=1e-7, maxiter::
         end
 
         if k_done > 0
-            y = UpperTriangular(@view(H[1:k_done, 1:k_done])) \ @view(g[1:k_done])
+            R_sub = UpperTriangular(@view(H[1:k_done, 1:k_done]))
+            sv = svdvals(Matrix(R_sub))
+            if !isempty(sv)
+                c_k = sv[end] > eps(real(T)) * sv[1] ? Float64(sv[1] / sv[end]) : Inf
+                cond_est = max(cond_est, c_k)
+            end
+            y = R_sub \ @view(g[1:k_done])
             mul!(u_step, @view(V[:, 1:k_done]), y)
             _apply_precond!(z, P, u_step)
             @. x += z
@@ -214,7 +221,7 @@ function _gmres(A, b::AbstractVector{T}, P=nothing; tol::Float64=1e-7, maxiter::
     mul!(w, A, x)
     @. r = b - w
     rel_res = Float64(norm(r)) / b_norm
-    return x, rel_res, total_iters
+    return x, rel_res, total_iters, cond_est
 end
 
 function _layout_label(A::HyperArray)
@@ -247,7 +254,8 @@ function solve_certified(
         M = reshape(A.arena, m, n)
         x = M \ b_vec
         res = Float64(norm(b_vec - M * x)) / max(Float64(norm(b_vec)), eps(Float64))
-        cert = ComputeCertificate(res, A.err_bound, rel_err_bound(A), 0, A.delta.compactions, 1, seed, :Dense_LAPACK, res <= max_residual)
+        cond_est = m <= 512 ? (try Float64(cond(M)) catch; NaN end) : NaN
+        cert = ComputeCertificate(res, A.err_bound, rel_err_bound(A), 0, A.delta.compactions, 1, seed, :Dense_LAPACK, res <= max_residual, cond_est, :dense_backward_residual)
         return x, cert
     end
 
@@ -257,7 +265,7 @@ function solve_certified(
     P = use_bj ? _build_block_jacobi(cur) : nothing
     layout_sym = Symbol(_layout_label(cur), P === nothing ? "_GMRES" : "_BJ_GMRES")
 
-    x, res, iters = _with_single_blas_thread() do
+    x, res, iters, cond_est = _with_single_blas_thread() do
         _gmres(cur, b_vec, P; tol=max_residual, maxiter=maxiter, restart=restart)
     end
 
@@ -265,13 +273,13 @@ function solve_certified(
         refines += 1
         cur = cur.rebuild_fn(cur.tol * 0.1)
         P = use_bj ? _build_block_jacobi(cur) : nothing
-        x, res, it2 = _with_single_blas_thread() do
+        x, res, it2, cond_est = _with_single_blas_thread() do
             _gmres(cur, b_vec, P; tol=max_residual, maxiter=maxiter, restart=restart)
         end
         iters += it2
     end
 
-    cert = ComputeCertificate(res, cur.err_bound, rel_err_bound(cur), refines, A.delta.compactions, iters, seed, layout_sym, res <= max_residual)
+    cert = ComputeCertificate(res, cur.err_bound, rel_err_bound(cur), refines, A.delta.compactions, iters, seed, layout_sym, res <= max_residual, cond_est, :compressed_backward_residual)
     return x, cert
 end
 
@@ -294,7 +302,8 @@ function solve_certified(
         M = reshape(A.arena, m, n)
         x = adjoint(M) \ b_vec
         res = Float64(norm(b_vec - adjoint(M) * x)) / max(Float64(norm(b_vec)), eps(Float64))
-        cert = ComputeCertificate(res, A.err_bound, rel_err_bound(A), 0, A.delta.compactions, 1, seed, :DenseAdj_LAPACK, res <= max_residual)
+        cond_est = m <= 512 ? (try Float64(cond(M)) catch; NaN end) : NaN
+        cert = ComputeCertificate(res, A.err_bound, rel_err_bound(A), 0, A.delta.compactions, 1, seed, :DenseAdj_LAPACK, res <= max_residual, cond_est, :dense_backward_residual)
         return x, cert
     end
 
@@ -304,7 +313,7 @@ function solve_certified(
     P = use_bj ? _build_block_jacobi(cur; is_adjoint=true) : nothing
     layout_sym = Symbol(_layout_label(cur), P === nothing ? "_Adj_GMRES" : "_Adj_BJ_GMRES")
 
-    x, res, iters = _with_single_blas_thread() do
+    x, res, iters, cond_est = _with_single_blas_thread() do
         _gmres(adjoint(cur), b_vec, P; tol=max_residual, maxiter=maxiter, restart=restart)
     end
 
@@ -312,13 +321,13 @@ function solve_certified(
         refines += 1
         cur = cur.rebuild_fn(cur.tol * 0.1)
         P = use_bj ? _build_block_jacobi(cur; is_adjoint=true) : nothing
-        x, res, it2 = _with_single_blas_thread() do
+        x, res, it2, cond_est = _with_single_blas_thread() do
             _gmres(adjoint(cur), b_vec, P; tol=max_residual, maxiter=maxiter, restart=restart)
         end
         iters += it2
     end
 
-    cert = ComputeCertificate(res, cur.err_bound, rel_err_bound(cur), refines, A.delta.compactions, iters, seed, layout_sym, res <= max_residual)
+    cert = ComputeCertificate(res, cur.err_bound, rel_err_bound(cur), refines, A.delta.compactions, iters, seed, layout_sym, res <= max_residual, cond_est, :compressed_backward_residual)
     return x, cert
 end
 

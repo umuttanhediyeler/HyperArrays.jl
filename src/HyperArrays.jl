@@ -12,6 +12,7 @@ export HyperArray, HyperMatrix, HyperOperator, HyperTensor, HyperQTT, HyperButte
        TTCoreDesc, TTMeta, BFMatDesc, ButterflyMeta,
        DeltaOverlay, ComputeCertificate, HyperBroadcastStyle, HyperWisdom,
        explain, compact!, solve_certified, err_upper_bound, rel_err_bound,
+       err_estimate, rel_err_estimate, error_semantics,
        tt_ranks, round_tt!, calibrate!, load_wisdom!, save_wisdom, active_wisdom,
        @pin_format, pullback_matvec, grad_matvec_params, grad_solve,
        ha_create_dense, ha_create_fredholm_1d, ha_create_rbf_nd,
@@ -29,6 +30,7 @@ include("solver.jl")
 include("autodiff.jl")
 include("capi.jl")
 include("diagnostics.jl")
+include("docstrings.jl")
 include("precompile.jl")
 
 function __init__()

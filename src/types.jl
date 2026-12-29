@@ -139,7 +139,11 @@ struct ComputeCertificate
     seed::UInt64
     layout_used::Symbol
     passed::Bool
+    cond_estimate::Float64
+    residual_kind::Symbol
 end
+
+ComputeCertificate(a, b, c, d, e, f, g, h, i) = ComputeCertificate(a, b, c, d, e, f, g, h, i, NaN, :compressed_backward_residual)
 
 mutable struct HyperArray{T, N} <: AbstractArray{T, N}
     dims::NTuple{N, Int}
@@ -199,4 +203,38 @@ function _make_workspace(::Type{T}, m::Int, n::Int, ntasks::Int, max_r::Int,
         Vector{T}(undef, col_coeff),
         [Vector{T}(undef, row_coeff) for _ in 1:nt]
     )
+end
+
+err_estimate(A::HyperArray) = err_upper_bound(A)
+err_estimate(E::LazyHyperExpr) = err_upper_bound(E)
+rel_err_estimate(A::HyperArray) = rel_err_bound(A)
+rel_err_estimate(E::LazyHyperExpr) = rel_err_bound(E)
+
+function error_semantics(A::HyperArray)
+    if A.layout_tag == LAYOUT_DENSE
+        return :exact
+    elseif A.layout_tag == LAYOUT_BUTTERFLY
+        return :statistical_mc_estimate
+    elseif A.layout_tag == LAYOUT_QTT
+        return :heuristic_cross_estimate
+    elseif A.layout_tag == LAYOUT_TT
+        return A.rebuild_fn === nothing ? :svd_upper_bound : :heuristic_cross_estimate
+    else
+        return A.rebuild_fn === nothing ? :svd_upper_bound : :heuristic_aca_estimate
+    end
+end
+
+function error_semantics(E::LazyHyperExpr)
+    ranks = Dict(
+        :exact => 0, :svd_upper_bound => 1, :heuristic_aca_estimate => 2,
+        :heuristic_cross_estimate => 3, :statistical_mc_estimate => 4
+    )
+    worst = :exact
+    for arg in E.args
+        if arg isa HyperArray || arg isa LazyHyperExpr
+            sem = error_semantics(arg)
+            get(ranks, sem, 2) > get(ranks, worst, 0) && (worst = sem)
+        end
+    end
+    return worst
 end

@@ -83,7 +83,13 @@ function explain(io::IO, A::HyperArray{T, N}) where {T, N}
         println(io, "  Parallel schedule    : $(length(A.task_blocks)) LPT buckets ($(Threads.nthreads()) threads)")
     end
 
-    println(io, "  Target tol / Rel err : $(@sprintf("%.2e", A.tol)) / $(@sprintf("%.2e", rel_err_bound(A))) (abs=$(@sprintf("%.2e", A.err_bound)))")
+    sem = error_semantics(A)
+sem_desc = sem === :exact ? "exact (uncompressed)" :
+           sem === :svd_upper_bound ? "deterministic SVD Frobenius upper bound" :
+           sem === :statistical_mc_estimate ? "statistical Monte Carlo estimate (not a formal bound)" :
+           "heuristic matrix-free estimate (not a formal bound)"
+println(io, "  Target tol / Rel est : $(@sprintf("%.2e", A.tol)) / $(@sprintf("%.2e", rel_err_estimate(A))) (abs=$(@sprintf("%.2e", err_estimate(A))))")
+println(io, "  Error semantics      : ", sem_desc)
     println(io, "  DeltaOverlay         : pending=$(length(A.delta.diffs)), sparse=$(length(A.delta.compacted_sparse)), compactions=$(A.delta.compactions)")
     w = ACTIVE_WISDOM[]
     println(io, "  Wisdom profile       : ", w.calibrated ? "calibrated ($(w.cpu_arch), $(@sprintf("%.1f", w.blas_gflops)) GFLOP/s)" : "default ($(w.cpu_arch))")
@@ -93,7 +99,8 @@ explain(A::HyperArray) = explain(stdout, A)
 
 function Base.summary(io::IO, cert::ComputeCertificate)
     status = cert.passed ? "PASS" : "WARN"
-    print(io, "ComputeCertificate($(status) | res=$(@sprintf("%.2e", cert.achieved_residual)), rel_err=$(@sprintf("%.2e", cert.rel_err_bound)), iters=$(cert.iterations), refines=$(cert.refines_triggered), layout=$(cert.layout_used))")
+    c_str = isnan(cert.cond_estimate) ? "n/a" : @sprintf("%.2e", cert.cond_estimate)
+print(io, "ComputeCertificate($(status) | back_res=$(@sprintf("%.2e", cert.achieved_residual)), err_est=$(@sprintf("%.2e", cert.rel_err_bound)), cond_est=$(c_str), iters=$(cert.iterations), refines=$(cert.refines_triggered), layout=$(cert.layout_used))")
 end
 
 Base.show(io::IO, cert::ComputeCertificate) = summary(io, cert)

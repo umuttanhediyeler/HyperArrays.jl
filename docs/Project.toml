@@ -1,0 +1,6 @@
+[deps]
+Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
+HyperArrays = "a7c3f8b2-4e1d-49a0-9c5f-8b2e1d7a6c40"
+
+[sources]
+HyperArrays = {path = "/Users/umutguney/HyperArrays.jl"}

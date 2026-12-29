@@ -97,17 +97,17 @@ end
 function HyperButterfly(f, dims::Tuple{Int, Int}; T::Type=ComplexF64, tol::Float64=1e-6,
                         leaf_size::Int=8, max_rank::Int=32, n_proxy::Int=0,
                         dirty_limit::Int=64, layout::Symbol=:butterfly,
-                        force_compress::Bool=false)
-    return _build_butterfly(f, dims, T, tol, leaf_size, max_rank, n_proxy, dirty_limit, force_compress)
+                        force_compress::Bool=false, n_err_samples::Int=128)
+    return _build_butterfly(f, dims, T, tol, leaf_size, max_rank, n_proxy, dirty_limit, force_compress, n_err_samples)
 end
 
 function _build_butterfly(f, dims::Tuple{Int, Int}, ::Type{T}, tol::Float64,
                           leaf_size::Int, max_rank::Int, n_proxy::Int,
-                          dirty_limit::Int, force_compress::Bool) where {T}
+                          dirty_limit::Int, force_compress::Bool, n_err_samples::Int=128) where {T}
     m, n = dims
     rebuild_fn = new_tol -> HyperButterfly(f, dims; T=T, tol=new_tol, leaf_size=leaf_size,
                                            max_rank=max_rank, n_proxy=n_proxy,
-                                           dirty_limit=dirty_limit, force_compress=true)
+                                           dirty_limit=dirty_limit, force_compress=true, n_err_samples=n_err_samples)
 
     if !force_compress && min(m, n) <= 2 * leaf_size
         M = _eval_submatrix(f, 1:m, 1:n, T)
@@ -270,7 +270,7 @@ function _build_butterfly(f, dims::Tuple{Int, Int}, ::Type{T}, tol::Float64,
     )
 
     rng = MersenneTwister(UInt64(0x517cc1b7))
-    n_chk = 64
+    n_chk = max(n_err_samples, 1)
     err2 = 0.0
     val2 = 0.0
     for _ in 1:n_chk

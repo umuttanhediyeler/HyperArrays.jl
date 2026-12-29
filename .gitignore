@@ -10,3 +10,6 @@ dist/
 *.dll
 __pycache__/
 *.pyc
+docs/build/
+docs/Manifest.toml
+benchmarks/Manifest.toml

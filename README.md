@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/umuttanhediyeler/HyperArrays.jl/actions/workflows/CI.yml/badge.svg)](https://github.com/umuttanhediyeler/HyperArrays.jl/actions/workflows/CI.yml)
 [![Release](https://img.shields.io/github/v/release/umuttanhediyeler/HyperArrays.jl)](https://github.com/umuttanhediyeler/HyperArrays.jl/releases)
+[![Docs](https://img.shields.io/badge/docs-dev-blue.svg)](https://umuttanhediyeler.github.io/HyperArrays.jl/dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Zero-dependency, flat-arena hierarchical matrix and tensor compression engine in pure Julia.**
@@ -113,3 +114,11 @@ julia -t auto --project=. benchmarks/bench_v050.jl
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+---
+
+## Scientific Scope & Limitations
+
+- **Error semantics (`error_semantics(A)`):** Full dense SVD yields `:svd_upper_bound`; matrix-free ACA, DMRG-Cross, and Butterfly (`n_err_samples`) produce *a posteriori* heuristic or Monte Carlo estimates, not formal worst-case bounds.
+- **Solver certificate (`solve_certified`):** Verifies the compressed **backward residual** and reports a GMRES/Hessenberg condition estimate (`cert.cond_estimate`); forward error still scales with `kappa(A)`.
+- **Scope:** Block-Jacobi GMRES targets diagonally dominant 2nd-kind operators (1st-kind/Helmholtz need H-LU). Use `FFTW.jl` for uniform 1D DFT; `HyperButterfly` targets variable-phase FIOs.

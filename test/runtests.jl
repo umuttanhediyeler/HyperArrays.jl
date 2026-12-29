@@ -267,3 +267,44 @@ using HyperArrays
         @test ccall(f_free, Int32, (Int64,), h) == -1
     end
 end
+
+@testset "Scientific Diagnostics & Honesty" begin
+    H_dense = HyperArray(randn(16, 16); tol=1e-6)
+    @test error_semantics(H_dense) === :exact
+    @test err_estimate(H_dense) == err_upper_bound(H_dense)
+    @test rel_err_estimate(H_dense) == rel_err_bound(H_dense)
+
+    N = 1024
+    coords = collect(range(0.0, 10.0, length=N))
+    f_well(i, j) = (i == j ? 1.0 : 0.0) + (10.0 / N) / sqrt(1.0 + (coords[i] - coords[j])^2)
+    f_ill(i, j)  = (i == j ? 1e-2 : 0.0) + (10.0 / N) / sqrt(1.0 + (coords[i] - coords[j])^2)
+    K_well = HyperOperator(f_well, (N, N); tol=1e-6, leaf_size=64, layout=:h2)
+    K_ill  = HyperOperator(f_ill,  (N, N); tol=1e-6, leaf_size=64, layout=:h2)
+    @test error_semantics(K_well) === :heuristic_aca_estimate
+    @test error_semantics(2.0 * K_well) === :heuristic_aca_estimate
+
+    b = randn(N)
+    _, cert_well = solve_certified(K_well, b; max_residual=1e-6)
+    _, cert_ill  = solve_certified(K_ill,  b; max_residual=1e-6)
+    @test cert_well.passed
+    @test cert_well.residual_kind === :compressed_backward_residual
+    @test cert_well.cond_estimate >= 1.0
+    @test cert_ill.cond_estimate > cert_well.cond_estimate
+
+    _, cert_d = solve_certified(H_dense, randn(16); max_residual=1e-10)
+    @test cert_d.residual_kind === :dense_backward_residual
+    @test cert_d.cond_estimate >= 1.0
+
+    q = HyperQTT(idx -> sin(2pi * (idx - 1) / 256), 8; tol=1e-7)
+    @test error_semantics(q) === :heuristic_cross_estimate
+
+    M = 256
+    xs = [(i - 1) / M for i in 1:M]
+    ys = [(j - 1) / M for j in 1:M]
+    fio(i, j) = exp(-2pi * im * M * (xs[i] * ys[j] + 0.05 * xs[i]^2 * ys[j] + 0.02 * sin(pi * xs[i]) * sin(pi * ys[j]))) / sqrt(Float64(M))
+    B_fio = HyperButterfly(fio, (M, M); T=ComplexF64, tol=1e-5, leaf_size=16, max_rank=32, n_err_samples=192)
+    @test error_semantics(B_fio) === :statistical_mc_estimate
+    vf = randn(ComplexF64, M)
+    A_fio = [fio(i, j) for i in 1:M, j in 1:M]
+    @test norm(B_fio * vf - A_fio * vf) / norm(A_fio * vf) < 5e-4
+end
